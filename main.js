@@ -1,9 +1,10 @@
 const express = require('express');
 const app = express();
+const bcrypt = require('bcrypt');
 
 app.use(express.json());
 
-const users = [];
+const userModel = require('../backend/models/user');
 
 app.get('/', (req, res) => {
     res.send('Working...');
@@ -13,20 +14,25 @@ app.get('/users', (req, res) => {
     res.send(users);
 })
 
-app.post('/register', (req, res) => {
+app.post('/register', async (req, res) => {
     const {email, password} = req.body;
 
-    const existsUsers = users.find(user => user.email === email);
+    const existsUsers = await userModel.findOne({email});
     if(existsUsers) {
         return res.status(400).json({ message: 'User already exists'});
     }
 
-    users.push( {email , password });
-    return res.status(201).json( {message: 'User created successfully' });
+    const hashedPassword = await bcrypt.hash(password, 10);
 
+    await userModel.create({
+        email,
+        password: hashedPassword,
+    });
+
+    return res.status(201).json({message: 'User created successfully'});
 })
 
-app.post('/login', (req, res) => {
+app.post('/login', async (req, res) => {
     const {email, password} = req.body;
 
     // Validate that email and password are provided in request body.
@@ -41,13 +47,14 @@ app.post('/login', (req, res) => {
     }
 
     // If user does not exist in the system, return an error.
-    const user = users.find(user => user.email === email);
+    const user = await userModel.findOne({email});
     if(!user) {
         return res.status(404).json({ message: 'User not found' });
     }
 
     // If password is incorrect, return an error.
-    if(user.password != req.body.password) {
+    const isMatch = await bcrypt.compare(password, user.password)
+    if(!isMatch) {
         return res.status(400).json( {message: 'incorrect password'});
     }
 
